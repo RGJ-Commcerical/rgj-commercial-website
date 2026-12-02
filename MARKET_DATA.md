@@ -25,7 +25,7 @@ Launched November 18, 2026 on Vercel at https://rgjcommercial.com (deploys from 
 - subscribe.html renders the Wix schema through newsletter.js and official Wix form-store. No subscriber details or admin keys belong in GitHub.
 - Wix site c4cf1d64-759d-4e9e-870c-b9701bc61dec, form 1c47d67d-e82a-45f3-9b03-a451d0e5eefe. Four inputs including required, unchecked express email consent.
 - Admin submissions: https://manage.wix.com/dashboard/c4cf1d64-759d-4e9e-870c-b9701bc61dec/wix-forms/form/1c47d67d-e82a-45f3-9b03-a451d0e5eefe/submissions
-- Current verified sender: Robert Johnson, Sales Representative, Team Lead, RGJ Commercial Team; RE/MAX Realty Enterprises Inc., Brokerage; rob@rgjcommercial.com; 1697 Lakeshore Road West, Mississauga, ON L5J 1J4 (office 905.855.2200).
+- Current verified sender: Robert Johnson, Principal, RGJ Commercial · Sales Representative; RE/MAX Realty Enterprises Inc., Brokerage; rob@rgjcommercial.com; 1697 Lakeshore Road West, Mississauga, ON L5J 1J4 (office 905.855.2200).
 - Email distribution is NOT configured. Prepare a campaign draft only. Before any campaign, configure/verify sender and sending platform, include functional unsubscribe and sender address, exclude suppressed contacts, process withdrawal requests and obtain explicit send authorization. Do not invent account capability or send via unrelated third parties.
 - Consent is specific to quarterly reports. Brokerage changes require reviewing sender identification, data permissions and consent scope; do not silently transfer records.
 
