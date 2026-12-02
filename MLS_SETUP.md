@@ -1,6 +1,6 @@
 # Direct PropTx IDX integration
 
-Agreement: 1890001. Domain: https://rgjcommercial.com. Subscriber: Robert Johnson; brokerage: Lennard Commercial Realty. Vendor: Robert Johnson. User supplied accepted agreement on 2026-11-17.
+Agreement: 1890001. Domain: https://rgjcommercial.com. Subscriber: Robert Johnson; brokerage at signing: previous brokerage (Rob moved to RE/MAX Realty Enterprises Inc., Brokerage in Dec 2026 — a new IDX agreement and Broker of Record approval are required for the new brokerage). Vendor: Robert Johnson. User supplied accepted agreement on 2026-11-17.
 
 ## Runtime
 

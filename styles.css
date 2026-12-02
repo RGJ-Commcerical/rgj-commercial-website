@@ -20,3 +20,6 @@
 .footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;margin:12px 0 4px;font-size:13px}.footer-links a{color:inherit;text-decoration:underline;text-underline-offset:3px}.footer-links a:hover{color:var(--copper)}
 
 .hero-buttons{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:25px}.hero-buttons .cta{margin-top:0}.cta.cta-outline{background:transparent;border:1px solid var(--copper);color:var(--ivory)}.cta.cta-outline:hover{background:var(--copper);color:#fff}.cta.cta-on-light{color:#202328;margin-top:18px;display:inline-flex}.cta.cta-on-light:hover{color:#fff}
+footer .footer-disclosure span{display:block}
+footer .footer-brokerage{font-size:15px;font-weight:700;color:var(--charcoal,#202328);letter-spacing:.01em;margin-top:6px}
+footer .footer-office{font-size:13px;color:var(--charcoal,#202328)}

@@ -63,5 +63,5 @@ try {
   store.start();
 } catch (error) {
   console.error('Quarterly subscription form unavailable', error);
-  formEl.innerHTML = '<p role="alert">The signup form could not load. Please try again or <a href="mailto:rjohnson@lennard.com?subject=Quarterly%20market%20update%20subscription">email your subscription request</a>.</p>';
+  formEl.innerHTML = '<p role="alert">The signup form could not load. Please try again or <a href="mailto:rob@rgjcommercial.com?subject=Quarterly%20market%20update%20subscription">email your subscription request</a>.</p>';
 }

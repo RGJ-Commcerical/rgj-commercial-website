@@ -88,5 +88,5 @@ try {
   store.start();
 } catch (error) {
   console.error('Contact inquiry form unavailable', error);
-  formEl.innerHTML = '<p role="alert">The inquiry form could not load. Please try again or <a href="mailto:rjohnson@lennard.com?subject=Website%20property%20inquiry">email your inquiry</a>.</p>';
+  formEl.innerHTML = '<p role="alert">The inquiry form could not load. Please try again or <a href="mailto:rob@rgjcommercial.com?subject=Website%20property%20inquiry">email your inquiry</a>.</p>';
 }
