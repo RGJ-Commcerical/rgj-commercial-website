@@ -1,14 +1,12 @@
-// List / map toggle for the Search Properties page. Leaflet (BSD-2, self-hosted as leaflet-1.9.4.*) with
-// OpenStreetMap tiles. Pins use feed coordinates when supplied; otherwise the public address is looked up
-// with Photon (OpenStreetMap). Listings whose address may not be displayed are never placed on the map.
+// Map above the results list on the Search Properties page. Leaflet (BSD-2, self-hosted as leaflet-1.9.4.*)
+// with OpenStreetMap tiles. Pins are numbered to match the list; selecting a pin opens the property.
+// Pins use feed coordinates when supplied; otherwise the public address is looked up with Photon
+// (OpenStreetMap). Listings whose address may not be displayed are never placed on the map.
 (() => {
-  const listBtn = document.getElementById('view-list'), mapBtn = document.getElementById('view-map');
-  const grid = document.getElementById('live-results'), panel = document.getElementById('live-map-panel');
   const mapBox = document.getElementById('live-map'), note = document.getElementById('map-note');
-  if (!listBtn || !mapBtn || !grid || !panel) return;
-  let view = new URLSearchParams(location.search).get('view') === 'map' ? 'map' : 'list';
-  let listings = [], map, layer, leafletLoading, drawToken = 0;
-  const geocoded = new Map();
+  if (!mapBox) return;
+  let map, layer, leafletLoading, drawToken = 0;
+  const geocoded = new Map(), markers = new Map();
 
   const loadLeaflet = () => leafletLoading ||= new Promise((resolve, reject) => {
     if (window.L) return resolve(window.L);
@@ -33,26 +31,27 @@
     geocoded.set(key, point);
     return point;
   }
-
-  const money = x => x.price === null ? 'Contact for asking price' : new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD', maximumFractionDigits: 2 }).format(x.price) + (x.priceUnit ? ' · ' + x.priceUnit : '');
-  const size = x => x.area !== null ? Number(x.area).toLocaleString('en-CA', { maximumFractionDigits: x.type === 'Land' ? 4 : 2 }) + ' ' + (x.areaUnits || '') : 'Area not supplied';
-  function popup(x) {
-    const box = document.createElement('div'); box.className = 'map-popup';
-    const add = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; box.append(e); return e; };
-    if (x.image) { const img = document.createElement('img'); img.src = x.image; img.alt = 'Property at ' + x.address; img.referrerPolicy = 'no-referrer'; img.loading = 'lazy'; img.addEventListener('error', () => img.remove(), { once: true }); box.append(img); }
-    add('div', (x.type || 'Industrial').toUpperCase() + ' · ' + (x.transactionLabel || x.transaction), 'demo-label');
-    add('strong', x.address); add('span', x.city); add('span', size(x) + ' · ' + money(x));
-    add('span', 'Listed by: ' + x.brokerage, 'listing-brokerage'); add('span', 'MLS® ' + x.key);
-    const a = add('a', 'View property details →', 'listing-inquiry');
-    const back = new URLSearchParams(location.search);
-    a.href = 'property.html?' + new URLSearchParams({ listing: x.key, back: back.toString() });
-    return box;
+  // A few lookups at a time, to stay polite to the free geocoding service.
+  async function locateAll(list) {
+    const out = new Array(list.length); let next = 0;
+    const worker = async () => { while (next < list.length) { const i = next++, x = list[i]; out[i] = Number.isFinite(x.lat) && Number.isFinite(x.lng) ? { lat: x.lat, lng: x.lng } : x.address ? await lookup(x) : null; } };
+    await Promise.all([worker(), worker(), worker(), worker()]);
+    return out;
   }
 
-  async function draw() {
+  const money = x => x.price === null ? 'Contact for price' : new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD', maximumFractionDigits: 2 }).format(x.price) + (x.priceUnit ? ' ' + x.priceUnit : '');
+  const size = x => x.area !== null ? Number(x.area).toLocaleString('en-CA', { maximumFractionDigits: x.type === 'Land' ? 4 : 2 }) + ' ' + (x.areaUnits === 'Square Feet' ? 'SF' : x.areaUnits || '') : 'Size not supplied';
+  function tip(x, n) {
+    const box = document.createElement('div'); box.className = 'map-tip';
+    for (const [text, tag] of [[n + '. ' + x.address, 'strong'], [x.city + ' · ' + (x.transactionLabel || x.transaction), 'span'], [size(x) + ' · ' + money(x), 'span'], ['Listed by: ' + x.brokerage, 'small']]) { const e = document.createElement(tag); e.textContent = text; box.append(e); }
+    return box;
+  }
+  const detailsUrl = x => 'property.html?' + new URLSearchParams({ listing: x.key, back: location.search.slice(1) });
+
+  async function draw(listings) {
     const token = ++drawToken;
     let L;
-    try { L = await loadLeaflet(); } catch { note.textContent = 'The map could not be loaded. Switch to list view to see these listings.'; return; }
+    try { L = await loadLeaflet(); } catch { note.textContent = 'The map could not be loaded. All listings are shown in the list below.'; return; }
     if (token !== drawToken) return;
     if (!map) {
       map = L.map(mapBox, { scrollWheelZoom: false }).setView([43.68, -79.65], 9);
@@ -60,35 +59,36 @@
       layer = L.layerGroup().addTo(map);
       map.on('focus', () => map.scrollWheelZoom.enable()); map.on('blur', () => map.scrollWheelZoom.disable());
     }
-    map.invalidateSize();
-    layer.clearLayers();
-    const shown = listings.filter(x => x.address);
+    layer.clearLayers(); markers.clear();
     if (!listings.length) { note.textContent = ''; return; }
     note.textContent = 'Placing listings on the map…';
-    const points = await Promise.all(shown.map(async x => ({ x, p: Number.isFinite(x.lat) && Number.isFinite(x.lng) ? { lat: x.lat, lng: x.lng } : await lookup(x) })));
+    const points = await locateAll(listings);
     if (token !== drawToken) return;
-    const icon = L.divIcon({ className: 'map-pin', html: '<span></span>', iconSize: [26, 34], iconAnchor: [13, 34], popupAnchor: [0, -30] });
-    const placed = points.filter(({ p }) => p);
-    for (const { x, p } of placed) L.marker([p.lat, p.lng], { icon, title: x.address, keyboard: true }).bindPopup(() => popup(x), { maxWidth: 260 }).addTo(layer);
-    if (placed.length) map.fitBounds(L.latLngBounds(placed.map(({ p }) => [p.lat, p.lng])).pad(0.15), { maxZoom: 14 });
+    const placed = [], seen = new Map();
+    listings.forEach((x, i) => {
+      let p = points[i]; if (!p) return;
+      // Several units in one building share coordinates: fan them out slightly so every pin can be selected.
+      const spot = p.lat.toFixed(4) + ',' + p.lng.toFixed(4), n = seen.get(spot) || 0; seen.set(spot, n + 1);
+      if (n) { const a = n * 2.4, r = 0.00035 * Math.sqrt(n); p = { ...p, lat: p.lat + r * Math.sin(a), lng: p.lng + r * 1.4 * Math.cos(a) }; }
+      placed.push(p);
+      const icon = L.divIcon({ className: 'map-pin', html: '<span>' + (i + 1) + '</span>', iconSize: [30, 30], iconAnchor: [15, 15] });
+      const m = L.marker([p.lat, p.lng], { icon, title: (i + 1) + '. ' + x.address, keyboard: true, riseOnHover: true })
+        .bindTooltip(tip(x, i + 1), { direction: 'top', offset: [0, -14] })
+        .on('click', () => { location.href = detailsUrl(x); })
+        .on('keypress', e => { if (e.originalEvent.key === 'Enter') location.href = detailsUrl(x); })
+        .addTo(layer);
+      markers.set(x.key, m);
+    });
+    if (placed.length) map.fitBounds(L.latLngBounds(placed.map(p => [p.lat, p.lng])).pad(0.1), { maxZoom: 14 });
     const missing = listings.length - placed.length;
-    note.textContent = `${placed.length} of ${listings.length} listings on this page are shown on the map.` + (missing ? ` ${missing} without a mappable address appear in list view.` : '') + (placed.some(({ p }) => p.approx) ? ' Some pin locations are approximate.' : '');
+    note.textContent = (missing ? `${placed.length} of ${listings.length} listings are on the map; ${missing} without a mappable address appear in the list only.` : '') + (placed.some(p => p.approx) ? (missing ? ' ' : '') + 'Some pin locations are approximate.' : '');
   }
 
-  function setView(next, updateUrl = true) {
-    view = next;
-    listBtn.setAttribute('aria-pressed', String(view === 'list')); mapBtn.setAttribute('aria-pressed', String(view === 'map'));
-    grid.hidden = view === 'map'; panel.hidden = view !== 'map';
-    if (updateUrl) { const q = new URLSearchParams(location.search); view === 'map' ? q.set('view', 'map') : q.delete('view'); history.replaceState(null, '', location.pathname + (q.size ? '?' + q : '')); }
-    if (view === 'map') draw();
-  }
-  listBtn.addEventListener('click', () => setView('list'));
-  mapBtn.addEventListener('click', () => setView('map'));
-
-  // live-search.js announces each finished search with its listings.
-  document.addEventListener('rgj:listings', e => {
-    listings = e.detail || [];
-    if (view === 'map') { const q = new URLSearchParams(location.search); if (q.get('view') !== 'map') { q.set('view', 'map'); history.replaceState(null, '', location.pathname + '?' + q); } draw(); }
+  document.addEventListener('rgj:listings', e => draw(e.detail || []));
+  // Hovering a row in the list highlights its pin.
+  document.addEventListener('rgj:hover', e => {
+    for (const [key, m] of markers) m.getElement()?.classList.toggle('active', key === e.detail);
+    const m = markers.get(e.detail); if (m) m.setZIndexOffset(1000), m.openTooltip(); else for (const x of markers.values()) x.setZIndexOffset(0), x.closeTooltip();
   });
-  setView(view, false);
+  loadLeaflet().catch(() => {});
 })();
