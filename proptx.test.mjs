@@ -71,3 +71,15 @@ test('gallery selects the largest rendition once for each photo position',()=>{
  const photos=photosFrom([{Order:1,MediaType:'image/jpeg',MediaURL:'https://example.com/1-small.jpg',ImageWidth:320,ImageHeight:200},{Order:1,MediaType:'image/jpeg',MediaURL:'https://example.com/1-large.jpg',ImageWidth:1600,ImageHeight:1000},{Order:2,MediaType:'image/jpeg',MediaURL:'https://example.com/2-medium.jpg',ImageSizeDescription:'Medium'},{Order:2,MediaType:'image/jpeg',MediaURL:'https://example.com/2-large.jpg',ImageSizeDescription:'Large'},{Order:3,MediaType:'image/jpeg',MediaURL:'https://example.com/3-only.jpg'}]);
  assert.deepEqual(photos,[{url:'https://example.com/1-large.jpg'},{url:'https://example.com/2-large.jpg'},{url:'https://example.com/3-only.jpg'}]);
 });
+test('map coordinates are shared only for listings whose address may be displayed',()=>{
+ const x={StandardStatus:'Active',PropertySubType:'Industrial',TransactionType:'For Sale',City:'Brampton',ListingKey:'fixture',UnparsedAddress:'Example',InternetAddressDisplayYN:true,InternetEntireListingDisplayYN:true,ListOfficeName:'Fixture brokerage',Latitude:43.7123456,Longitude:-79.7654321};
+ assert.deepEqual([normalize(x).lat,normalize(x).lng],[43.71235,-79.76543]);
+ assert.equal(normalize({...x,InternetAddressDisplayYN:false}).lat,null);
+ assert.equal(normalize({...x,Latitude:0,Longitude:0}).lat,null);
+ assert.equal(normalize({...x,Latitude:undefined}).lng,null);
+ assert.match(queryFor(new URLSearchParams('')).get('$select'),/Latitude,Longitude/);
+});
+test('search still works if the feed rejects the coordinate fields',async()=>{
+ const urls=[];const r=await handle(new Request('https://example.com/api/proptx'),{PROPTX_TOKEN:'fixture'},async url=>{urls.push(url);if(url.includes('/Media?'))return Response.json({value:[]});return urls.length===1?new Response('bad',{status:400}):Response.json({value:[]});});
+ assert.equal(r.status,200);assert.match(urls[0],/Latitude/);assert.doesNotMatch(urls[1],/Latitude/);
+});

@@ -14,7 +14,7 @@
     meta.append(el('span',price+(x.priceUnit?' · '+x.priceUnit:'')));copy.append(meta);
     copy.append(el('p','Listed by: '+x.brokerage,'listing-brokerage'),el('p','MLS® '+x.key));
     const link=el('a','View property details →','listing-inquiry');
-    link.href='property.html?'+new URLSearchParams({listing:x.key,back:parameters().toString()});
+    link.href='property.html?'+new URLSearchParams({listing:x.key,back:location.search.slice(1)});
     copy.append(link);article.append(copy);article.classList.add('clickable-listing');
     article.addEventListener('click',e=>{if(!e.target.closest('a')&&!window.getSelection()?.toString())link.click();});return article;
   }
@@ -27,18 +27,18 @@
   function parameters(){const q=new URLSearchParams(new FormData(form));for(const name of ['min','max'])if(q.has(name))q.set(name,q.get(name).replaceAll(',',''));for(const [k,v] of [...q])if(!v)q.delete(k);return q;}
   async function search(){
     controller?.abort();controller=new AbortController();const activeController=controller;grid.replaceChildren();grid.setAttribute('aria-busy','true');next.disabled=true;prev.disabled=true;
-    const q=parameters();updateOffMarket();const sort=q.get('sort')||'';document.getElementById('sort-note').textContent=sort.startsWith('size-')?(q.get('type')==='Land'?'Size sorting includes listings with land area reported in acres.':'Size sorting includes listings with building area reported in square feet.'):sort.startsWith('price-')?'Prices are sorted by the listed asking amount. Sale prices and lease rates use different bases; choose a transaction to compare similar terms.':'';history.replaceState(null,'',location.pathname+(q.size?'?'+q:''));
+    const q=parameters();updateOffMarket();const sort=q.get('sort')||'';document.getElementById('sort-note').textContent=sort.startsWith('size-')?(q.get('type')==='Land'?'Size sorting includes listings with land area reported in acres.':'Size sorting includes listings with building area reported in square feet.'):sort.startsWith('price-')?'Prices are sorted by the listed asking amount. Sale prices and lease rates use different bases; choose a transaction to compare similar terms.':'';const shown=new URLSearchParams(q);if(new URLSearchParams(location.search).get('view')==='map')shown.set('view','map');history.replaceState(null,'',location.pathname+(shown.size?'?'+shown:''));
     const brief=new URLSearchParams(q);brief.set('type',form.elements.type.value);document.getElementById('search-brief').href='contact.html?'+brief;
     q.set('page',String(page));status.textContent='Searching active property listings…';pageLabel.textContent='';
     try {
       const r=await fetch('/api/proptx?'+q,{cache:'no-store',signal:activeController.signal});const data=await r.json();
       if(!r.ok||data.status!=='connected')throw Error(data.error||'Live property search is being configured. Please contact RGJ Commercial for available properties.');
       if(controller!==activeController)return;
-      grid.replaceChildren(...data.listings.map(card));
+      grid.replaceChildren(...data.listings.map(card));document.dispatchEvent(new CustomEvent('rgj:listings',{detail:data.listings}));
       status.textContent=data.listings.length?`${data.listings.length} listings shown. Availability and asking terms must be confirmed.`:'No active listings match these criteria. Try another city or size range.';
       pageLabel.textContent='Page '+page;prev.disabled=page===1;next.disabled=!data.hasMore;
       document.getElementById('feed-checked').textContent='Last checked: '+new Date(data.checkedAt).toLocaleString('en-CA',{timeZone:'America/Toronto'})+' ET';
-    } catch(e){if(e.name!=='AbortError' && controller===activeController){status.textContent=e.message;grid.replaceChildren();pageLabel.textContent='';}}
+    } catch(e){if(e.name!=='AbortError' && controller===activeController){status.textContent=e.message;grid.replaceChildren();pageLabel.textContent='';document.dispatchEvent(new CustomEvent('rgj:listings',{detail:[]}));}}
     finally{if(controller===activeController)grid.setAttribute('aria-busy','false');}
   }
   form.elements.sort.addEventListener('change',()=>{validateRange();if(!form.reportValidity())return;page=1;search();});

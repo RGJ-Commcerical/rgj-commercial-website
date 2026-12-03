@@ -33,14 +33,16 @@ export function queryFor(p,{allTypes=false}={}){
  let order='ModificationTimestamp desc,ListingKey desc';
  if(sort.startsWith('size-')){const field=type==='Land'?'LotSizeArea':'BuildingAreaTotal';filters.push(type==='Land'?"LotSizeAreaUnits eq 'Acres'":"BuildingAreaUnits eq 'Square Feet'",field+' ne null');order=field+' '+(sort==='size-asc'?'asc':'desc')+',ListingKey desc';}
  if(sort.startsWith('price-')){filters.push('ListPrice ne null');order='ListPrice '+(sort==='price-asc'?'asc':'desc')+',ListingKey desc';}
- return new URLSearchParams({'$filter':filters.map(s=>'('+s+')').join(' and '),'$top':'20','$skip':String((page-1)*20),'$select':'ListingKey,UnparsedAddress,City,CityRegion,TransactionType,BuildingAreaTotal,BuildingAreaUnits,LotSizeArea,LotSizeAreaUnits,ListPrice,ListPriceUnit,ListOfficeName,ModificationTimestamp,InternetAddressDisplayYN,InternetEntireListingDisplayYN,StandardStatus,PropertySubType,PropertyType,PublicRemarks,ClearHeightFeet,ClearHeightInches,TruckLevelShippingDoors,DriveInLevelShippingDoors,FreestandingYN','$orderby':order});
+ return new URLSearchParams({'$filter':filters.map(s=>'('+s+')').join(' and '),'$top':'20','$skip':String((page-1)*20),'$select':'ListingKey,UnparsedAddress,City,CityRegion,TransactionType,BuildingAreaTotal,BuildingAreaUnits,LotSizeArea,LotSizeAreaUnits,ListPrice,ListPriceUnit,ListOfficeName,ModificationTimestamp,InternetAddressDisplayYN,InternetEntireListingDisplayYN,StandardStatus,PropertySubType,PropertyType,PublicRemarks,ClearHeightFeet,ClearHeightInches,TruckLevelShippingDoors,DriveInLevelShippingDoors,FreestandingYN,Latitude,Longitude','$orderby':order});
 }
 export function normalize(x){
  if(x.StandardStatus!=='Active'||!(['Industrial','Land'].includes(x.PropertySubType)||isInvestment(x))||x.InternetEntireListingDisplayYN!==true||!TRANSACTIONS.includes(x.TransactionType)||!x.ListOfficeName)return null;
  const city=x.City||'';if(!CITIES.includes(city)&&!city.startsWith('Toronto '))return null;
  const photo=(Array.isArray(x.Media)?x.Media:[]).find(m=>m.MediaType==='image/jpeg'&&typeof m.MediaURL==='string'&&m.MediaURL.startsWith('https://'));
  const text=v=>typeof v==='string'?v.slice(0,500):'';
- return {image:x.InternetAddressDisplayYN===true&&photo?photo.MediaURL:null,key:text(x.ListingKey),address:x.InternetAddressDisplayYN===true?text(x.UnparsedAddress):'',city:text(city),type:text(x.PropertySubType),transactionLabel:x.TransactionType==='For Sub-Lease'?'For sublease':text(x.TransactionType),transaction:text(x.TransactionType),area:x.PropertySubType==='Land'?landAcres(x):Number.isFinite(x.BuildingAreaTotal)?x.BuildingAreaTotal:null,areaUnits:x.PropertySubType==='Land'?'Acres':text(x.BuildingAreaUnits),price:Number.isFinite(x.ListPrice)?x.ListPrice:null,priceUnit:text(x.ListPriceUnit),brokerage:text(x.ListOfficeName)};
+ // Map pins only for listings whose address may be displayed, and only for plausible Ontario coordinates.
+ const located=x.InternetAddressDisplayYN===true&&Number.isFinite(x.Latitude)&&Number.isFinite(x.Longitude)&&x.Latitude>41.5&&x.Latitude<57&&x.Longitude>-95.5&&x.Longitude<-74;
+ return {lat:located?Math.round(x.Latitude*1e5)/1e5:null,lng:located?Math.round(x.Longitude*1e5)/1e5:null,image:x.InternetAddressDisplayYN===true&&photo?photo.MediaURL:null,key:text(x.ListingKey),address:x.InternetAddressDisplayYN===true?text(x.UnparsedAddress):'',city:text(city),type:text(x.PropertySubType),transactionLabel:x.TransactionType==='For Sub-Lease'?'For sublease':text(x.TransactionType),transaction:text(x.TransactionType),area:x.PropertySubType==='Land'?landAcres(x):Number.isFinite(x.BuildingAreaTotal)?x.BuildingAreaTotal:null,areaUnits:x.PropertySubType==='Land'?'Acres':text(x.BuildingAreaUnits),price:Number.isFinite(x.ListPrice)?x.ListPrice:null,priceUnit:text(x.ListPriceUnit),brokerage:text(x.ListOfficeName)};
 }
 export async function handle(request,env=process.env,fetcher=fetch){
  const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
@@ -50,7 +52,10 @@ export async function handle(request,env=process.env,fetcher=fetch){
  const params=new URL(request.url).searchParams;
  let query;try{query=queryFor(params)}catch{return json({error:'Choose a supported city, transaction, size range and page.'},400)}
  try{
-  let r=await fetcher(BASE+'?'+query.toString().replaceAll('+','%20'),{headers:{Authorization:'Bearer '+env.PROPTX_TOKEN,Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(30000)});
+  const call=q=>fetcher(BASE+'?'+q.toString().replaceAll('+','%20'),{headers:{Authorization:'Bearer '+env.PROPTX_TOKEN,Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(30000)});
+  let r=await call(query);
+  // If the feed rejects the map coordinate fields, search again without them so the list view keeps working.
+  if(r.status===400){const fallback=new URLSearchParams(query);fallback.set('$select',fallback.get('$select').replace(',Latitude,Longitude',''));console.info('proptx_coordinates_unavailable');r=await call(fallback);}
   if(!r.ok){console.error('proptx_upstream_status',r.status);return json({error:'Property search is temporarily unavailable. Please contact RGJ Commercial.',...(params.get('check')==='1'?{upstreamStatus:r.status}:{} )},502)}
   const data=await r.json();if(!Array.isArray(data.value))throw Error('Unexpected response');
   const rows=data.value.slice(0,20),listings=rows.map(normalize).filter(Boolean);

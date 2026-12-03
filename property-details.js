@@ -1,7 +1,7 @@
 (()=>{
  const root=document.getElementById('property-detail'),status=document.getElementById('detail-status'),p=new URLSearchParams(location.search);
  const el=(tag,text,cls)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x;};
- const back=new URLSearchParams(p.get('back')||'');for(const k of [...back.keys()])if(!['city','deal','min','max','size','height','truck','drive','type'].includes(k))back.delete(k);
+ const back=new URLSearchParams(p.get('back')||'');for(const k of [...back.keys()])if(!['city','deal','min','max','size','height','truck','drive','type','view'].includes(k))back.delete(k);
  document.getElementById('back-results').href='properties.html'+(back.size?'?'+back:'');
  const money=v=>new Intl.NumberFormat('en-CA',{style:'currency',currency:'CAD',maximumFractionDigits:2}).format(v);
  async function load(){
