@@ -55,7 +55,7 @@
     finally{if(controller===activeController)grid.setAttribute('aria-busy','false');}
   }
   form.elements.sort.addEventListener('change',()=>{validateRange();if(!form.reportValidity())return;search();});
-  form.addEventListener('submit',e=>{e.preventDefault();validateRange();if(!form.reportValidity())return;search();});
+  form.addEventListener('submit',e=>{e.preventDefault();validateRange();if(!form.reportValidity())return;search();document.getElementById('live-status')?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});});
   function validateRange(){const a=form.elements.min,b=form.elements.max;a.setCustomValidity(sizeNumber(a.value)>100000000?'Enter a size up to 100,000,000.':'');b.setCustomValidity(a.value&&b.value&&sizeNumber(a.value)>sizeNumber(b.value)?'Maximum size must be at least the minimum size.':sizeNumber(b.value)>100000000?'Enter a size up to 100,000,000.':'');for(const name of ['height','truck','drive']){const f=form.elements.namedItem(name);f.setCustomValidity(f.value&&Number(f.value)>(name==='height'?1000:1000)?'Enter a value up to 1,000.':'');}}
   for(const name of ['min','max','height','truck','drive'])form.elements.namedItem(name).addEventListener('input',validateRange);
   const toggle=document.getElementById('extra-filter-toggle'),extra=document.getElementById('extra-filters');

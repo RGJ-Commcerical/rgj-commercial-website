@@ -32,3 +32,4 @@
 
 .listing-table td{padding:9px 12px}.listing-table abbr{text-decoration:none}.row-address a{font-weight:600}
 @media(max-width:820px){.listing-row{grid-template-columns:30px 1fr 1fr!important}}
+#live-status{scroll-margin-top:16px}
