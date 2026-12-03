@@ -4,16 +4,19 @@
   const status=document.getElementById('live-status'),grid=document.getElementById('live-results'),limitNote=document.getElementById('results-limit');
   let controller;
   const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
-  // Compact result row: no photos. The whole row opens the property; the address is the keyboard link.
+  // Compact result row: address, size, price, clear height and shipping doors only. Selecting a row opens
+  // the property page, which shows every other detail including the listing brokerage.
+  const clear=x=>x.clearFt===null||x.clearFt===undefined?'—':x.clearFt+"'"+(x.clearIn?' '+x.clearIn+'"':'');
+  const doors=x=>x.truckDoors==null&&x.driveDoors==null?'—':`${x.truckDoors??0} TL · ${x.driveDoors??0} DI`;
   function row(x,i){
     const tr=el('tr',undefined,'listing-row');tr.dataset.key=x.key;
-    const link=el('a',x.address||'Address available on inquiry');
+    const link=el('a',(x.address||'Address available on inquiry')+(x.city?', '+x.city.replace(/^Toronto [A-Z]\d+$/,'Toronto'):''));
     link.href='property.html?'+new URLSearchParams({listing:x.key,back:location.search.slice(1)});
     const num=el('td',undefined,'row-number');num.append(el('span',String(i+1),'row-pin'));
-    const addr=el('td',undefined,'row-address');addr.append(link,el('small',x.city),el('small','Listing brokerage: '+x.brokerage,'row-brokerage'));
+    const addr=el('td',undefined,'row-address');addr.append(link);
     const price=x.price===null?'Contact for price':new Intl.NumberFormat('en-CA',{style:'currency',currency:'CAD',maximumFractionDigits:2}).format(x.price)+(x.priceUnit?' '+x.priceUnit:'');
     const cell=(label,text,cls)=>{const td=el('td',text,cls);td.dataset.label=label;return td;};
-    tr.append(num,addr,cell('Type',`${x.type||'Industrial'} · ${x.transactionLabel||x.transaction}`),cell('Size',x.area!==null?`${Number(x.area).toLocaleString('en-CA',{maximumFractionDigits:x.type==='Land'?4:2})} ${x.areaUnits==='Square Feet'?'SF':x.areaUnits||''}`:'Not supplied'),cell('Asking price',price,'row-price'),cell('MLS®',x.key,'row-mls'));
+    tr.append(num,addr,cell('Size',x.area!==null?`${Number(x.area).toLocaleString('en-CA',{maximumFractionDigits:x.type==='Land'?4:2})} ${x.areaUnits==='Square Feet'?'SF':x.areaUnits||''}`:'—'),cell('Price',price,'row-price'),cell('Clear height',clear(x)),cell('Shipping doors',doors(x)));
     tr.addEventListener('click',e=>{if(!e.target.closest('a')&&!window.getSelection()?.toString())link.click();});
     tr.addEventListener('mouseenter',()=>document.dispatchEvent(new CustomEvent('rgj:hover',{detail:x.key})));
     tr.addEventListener('mouseleave',()=>document.dispatchEvent(new CustomEvent('rgj:hover',{detail:null})));

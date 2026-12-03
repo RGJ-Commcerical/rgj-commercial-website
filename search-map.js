@@ -45,7 +45,7 @@
   function card(x, n) {
     const box = document.createElement('a'); box.className = 'map-card'; box.href = detailsUrl(x);
     if (x.image) { const img = document.createElement('img'); img.src = x.image; img.alt = 'Property at ' + x.address; img.referrerPolicy = 'no-referrer'; img.addEventListener('error', () => img.remove(), { once: true }); box.append(img); }
-    for (const [text, tag] of [[n + '. ' + x.address, 'strong'], [x.city + ' · ' + size(x) + ' · ' + money(x), 'span'], ['Listing brokerage: ' + x.brokerage, 'small'], ['Click the pin again for details →', 'em']]) { const e = document.createElement(tag); e.textContent = text; box.append(e); }
+    for (const [text, tag] of [[n + '. ' + x.address, 'strong'], [x.city + ' · ' + size(x) + ' · ' + money(x), 'span'], ['Click the pin again for details →', 'em']]) { const e = document.createElement(tag); e.textContent = text; box.append(e); }
     return box;
   }
   const detailsUrl = x => 'property.html?' + new URLSearchParams({ listing: x.key, back: location.search.slice(1) });

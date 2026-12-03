@@ -83,3 +83,8 @@ test('search still works if the feed rejects the coordinate fields',async()=>{
  const urls=[];const r=await handle(new Request('https://example.com/api/proptx'),{PROPTX_TOKEN:'fixture'},async url=>{urls.push(url);if(url.includes('/Media?'))return Response.json({value:[]});return urls.length===1?new Response('bad',{status:400}):Response.json({value:[]});});
  assert.equal(r.status,200);assert.match(urls[0],/Latitude/);assert.doesNotMatch(urls[1],/Latitude/);
 });
+test('list rows carry clear height and shipping doors from the feed',()=>{
+ const x={StandardStatus:'Active',PropertySubType:'Industrial',TransactionType:'For Lease',City:'Vaughan',ListingKey:'k',UnparsedAddress:'A',InternetAddressDisplayYN:true,InternetEntireListingDisplayYN:true,ListOfficeName:'B',ClearHeightFeet:28,ClearHeightInches:6,TruckLevelShippingDoors:4,DriveInLevelShippingDoors:1};
+ const y=normalize(x);assert.deepEqual([y.clearFt,y.clearIn,y.truckDoors,y.driveDoors],[28,6,4,1]);
+ const z=normalize({...x,ClearHeightFeet:null,TruckLevelShippingDoors:undefined});assert.equal(z.clearFt,null);assert.equal(z.truckDoors,null);
+});
