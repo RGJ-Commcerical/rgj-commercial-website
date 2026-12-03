@@ -1,5 +1,5 @@
 // Map above the results list on the Search Properties page. Leaflet (BSD-2, self-hosted as leaflet-1.9.4.*)
-// with OpenStreetMap tiles. Pins are numbered to match the list; selecting a pin opens the property.
+// with OpenStreetMap tiles. Pins are numbered to match the list; the first click on a pin shows a photo and address, the second opens the property.
 // Pins use feed coordinates when supplied; otherwise the public address is looked up with Photon
 // (OpenStreetMap). Listings whose address may not be displayed are never placed on the map.
 (() => {
@@ -41,9 +41,11 @@
 
   const money = x => x.price === null ? 'Contact for price' : new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD', maximumFractionDigits: 2 }).format(x.price) + (x.priceUnit ? ' ' + x.priceUnit : '');
   const size = x => x.area !== null ? Number(x.area).toLocaleString('en-CA', { maximumFractionDigits: x.type === 'Land' ? 4 : 2 }) + ' ' + (x.areaUnits === 'Square Feet' ? 'SF' : x.areaUnits || '') : 'Size not supplied';
-  function tip(x, n) {
-    const box = document.createElement('div'); box.className = 'map-tip';
-    for (const [text, tag] of [[n + '. ' + x.address, 'strong'], [x.city + ' · ' + (x.transactionLabel || x.transaction), 'span'], [size(x) + ' · ' + money(x), 'span'], ['Listing brokerage: ' + x.brokerage, 'small']]) { const e = document.createElement(tag); e.textContent = text; box.append(e); }
+  // First click on a pin: popup with photo and address. Second click (or a click on the popup): listing details.
+  function card(x, n) {
+    const box = document.createElement('a'); box.className = 'map-card'; box.href = detailsUrl(x);
+    if (x.image) { const img = document.createElement('img'); img.src = x.image; img.alt = 'Property at ' + x.address; img.referrerPolicy = 'no-referrer'; img.addEventListener('error', () => img.remove(), { once: true }); box.append(img); }
+    for (const [text, tag] of [[n + '. ' + x.address, 'strong'], [x.city + ' · ' + size(x) + ' · ' + money(x), 'span'], ['Listing brokerage: ' + x.brokerage, 'small'], ['Click the pin again for details →', 'em']]) { const e = document.createElement(tag); e.textContent = text; box.append(e); }
     return box;
   }
   const detailsUrl = x => 'property.html?' + new URLSearchParams({ listing: x.key, back: location.search.slice(1) });
@@ -73,10 +75,10 @@
       placed.push(p);
       const icon = L.divIcon({ className: 'map-pin', html: '<span>' + (i + 1) + '</span>', iconSize: [30, 30], iconAnchor: [15, 15] });
       const m = L.marker([p.lat, p.lng], { icon, title: (i + 1) + '. ' + x.address, keyboard: true, riseOnHover: true })
-        .bindTooltip(tip(x, i + 1), { direction: 'top', offset: [0, -14] })
-        .on('click', () => { location.href = detailsUrl(x); })
-        .on('keypress', e => { if (e.originalEvent.key === 'Enter') location.href = detailsUrl(x); })
+        .bindPopup(() => card(x, i + 1), { maxWidth: 260, minWidth: 220, offset: [0, -10], autoPanPadding: [20, 20] })
         .addTo(layer);
+      m.off('click', m._openPopup);
+      m.on('click', () => { if (m.isPopupOpen()) location.href = detailsUrl(x); else m.openPopup(); });
       markers.set(x.key, m);
     });
     if (placed.length) map.fitBounds(L.latLngBounds(placed.map(p => [p.lat, p.lng])).pad(0.1), { maxZoom: 14 });
@@ -88,7 +90,7 @@
   // Hovering a row in the list highlights its pin.
   document.addEventListener('rgj:hover', e => {
     for (const [key, m] of markers) m.getElement()?.classList.toggle('active', key === e.detail);
-    const m = markers.get(e.detail); if (m) m.setZIndexOffset(1000), m.openTooltip(); else for (const x of markers.values()) x.setZIndexOffset(0), x.closeTooltip();
+    const m = markers.get(e.detail); if (m) m.setZIndexOffset(1000); else for (const x of markers.values()) x.setZIndexOffset(0);
   });
   loadLeaflet().catch(() => {});
 })();

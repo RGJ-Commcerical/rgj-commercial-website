@@ -45,7 +45,7 @@
       }
       if(controller!==activeController)return;
       document.dispatchEvent(new CustomEvent('rgj:listings',{detail:all}));
-      status.textContent=all.length?`${all.length} listing${all.length===1?'':'s'} found. Select a pin or a row to open a property. Availability and asking terms must be confirmed.`:'No active listings match these criteria. Try another city or size range.';
+      status.textContent=all.length?`${all.length} listing${all.length===1?'':'s'} found. Click a pin for a photo and address, or a row to open a property. Availability and asking terms must be confirmed.`:'No active listings match these criteria. Try another city or size range.';
       if(more)limitNote.textContent='Showing the first 100 matches. Narrow the city, size or transaction filters to see the rest.';
       if(checkedAt)document.getElementById('feed-checked').textContent='Last checked: '+new Date(checkedAt).toLocaleString('en-CA',{timeZone:'America/Toronto'})+' ET';
     } catch(e){if(e.name!=='AbortError' && controller===activeController){status.textContent=e.message;grid.replaceChildren();document.dispatchEvent(new CustomEvent('rgj:listings',{detail:[]}));}}
