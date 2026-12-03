@@ -10,10 +10,10 @@
     const link=el('a',x.address||'Address available on inquiry');
     link.href='property.html?'+new URLSearchParams({listing:x.key,back:location.search.slice(1)});
     const num=el('td',undefined,'row-number');num.append(el('span',String(i+1),'row-pin'));
-    const addr=el('td',undefined,'row-address');addr.append(link,el('small',x.city));
+    const addr=el('td',undefined,'row-address');addr.append(link,el('small',x.city),el('small','Listing brokerage: '+x.brokerage,'row-brokerage'));
     const price=x.price===null?'Contact for price':new Intl.NumberFormat('en-CA',{style:'currency',currency:'CAD',maximumFractionDigits:2}).format(x.price)+(x.priceUnit?' '+x.priceUnit:'');
     const cell=(label,text,cls)=>{const td=el('td',text,cls);td.dataset.label=label;return td;};
-    tr.append(num,addr,cell('Type',`${x.type||'Industrial'} · ${x.transactionLabel||x.transaction}`),cell('Size',x.area!==null?`${Number(x.area).toLocaleString('en-CA',{maximumFractionDigits:x.type==='Land'?4:2})} ${x.areaUnits==='Square Feet'?'SF':x.areaUnits||''}`:'Not supplied'),cell('Asking price',price,'row-price'),cell('Listing brokerage',x.brokerage,'row-brokerage'),cell('MLS®',x.key,'row-mls'));
+    tr.append(num,addr,cell('Type',`${x.type||'Industrial'} · ${x.transactionLabel||x.transaction}`),cell('Size',x.area!==null?`${Number(x.area).toLocaleString('en-CA',{maximumFractionDigits:x.type==='Land'?4:2})} ${x.areaUnits==='Square Feet'?'SF':x.areaUnits||''}`:'Not supplied'),cell('Asking price',price,'row-price'),cell('MLS®',x.key,'row-mls'));
     tr.addEventListener('click',e=>{if(!e.target.closest('a')&&!window.getSelection()?.toString())link.click();});
     tr.addEventListener('mouseenter',()=>document.dispatchEvent(new CustomEvent('rgj:hover',{detail:x.key})));
     tr.addEventListener('mouseleave',()=>document.dispatchEvent(new CustomEvent('rgj:hover',{detail:null})));

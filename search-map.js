@@ -43,7 +43,7 @@
   const size = x => x.area !== null ? Number(x.area).toLocaleString('en-CA', { maximumFractionDigits: x.type === 'Land' ? 4 : 2 }) + ' ' + (x.areaUnits === 'Square Feet' ? 'SF' : x.areaUnits || '') : 'Size not supplied';
   function tip(x, n) {
     const box = document.createElement('div'); box.className = 'map-tip';
-    for (const [text, tag] of [[n + '. ' + x.address, 'strong'], [x.city + ' · ' + (x.transactionLabel || x.transaction), 'span'], [size(x) + ' · ' + money(x), 'span'], ['Listed by: ' + x.brokerage, 'small']]) { const e = document.createElement(tag); e.textContent = text; box.append(e); }
+    for (const [text, tag] of [[n + '. ' + x.address, 'strong'], [x.city + ' · ' + (x.transactionLabel || x.transaction), 'span'], [size(x) + ' · ' + money(x), 'span'], ['Listing brokerage: ' + x.brokerage, 'small']]) { const e = document.createElement(tag); e.textContent = text; box.append(e); }
     return box;
   }
   const detailsUrl = x => 'property.html?' + new URLSearchParams({ listing: x.key, back: location.search.slice(1) });
