@@ -31,7 +31,7 @@ export async function handle(request,env=process.env,fetcher=fetch,targets=TARGE
   const r=await fetcher('https://query.ampre.ca/odata/Property?'+featuredQuery(targets).toString().replaceAll('+','%20'),{headers:{Authorization:'Bearer '+env.PROPTX_TOKEN,Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(30000)});
   if(!r.ok)return json({error:'Featured listings are temporarily unavailable.',...(params.has('check')?{upstreamStatus:r.status}: {})},502);
   const data=await r.json();if(!Array.isArray(data.value))throw Error();
-  const rows=data.value.slice(0,20),listings=curate(rows,targets).map(normalize).filter(Boolean);
+  const rows=data.value.slice(0,20),listings=curate(rows,targets).map(x=>normalize(x,{anyCity:true})).filter(Boolean);
   if(params.has('check'))return json({status:'connected',returned:rows.length,displayable:listings.length,curated:curate(rows,targets).length,allCurated:rows.every(x=>isFeatured(x,targets)),allActive:rows.every(x=>x.StandardStatus==='Active'),allPublic:rows.every(x=>x.InternetEntireListingDisplayYN===true)});
   try{const covers=await loadCoverPhotos(listings.filter(x=>x.address).map(x=>x.key),env,fetcher);for(const x of listings)if(x.address)x.image=covers.get(x.key)||null;}catch{console.info('featured_cover_photos_unavailable');}
   return json({status:'connected',listings,hasMore:rows.length===20,checkedAt:new Date().toISOString()});
