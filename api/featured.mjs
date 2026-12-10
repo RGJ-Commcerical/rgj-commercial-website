@@ -5,7 +5,7 @@ import {loadCoverPhotos} from './idx-media.mjs';
 // IDX omits agent identity fields; never substitute all brokerage listings.
 // Add Rob's listings here as {address:'123 Example',match:/\b123\s+example\b/i}.
 export const OFFICE='Realty Enterprises';
-export const TARGETS=[];
+export const TARGETS=[{address:'18 Hedgedale',match:/\b18\s+hedgedale\b/i}];
 const officeMatch=new RegExp('\\b'+OFFICE.replace(/\s+/g,'\\s+')+'\\b','i');
 export const isFeatured=(x,targets=TARGETS)=>typeof x.UnparsedAddress==='string'&&typeof x.ListOfficeName==='string'&&officeMatch.test(x.ListOfficeName)&&targets.some(t=>t.match.test(x.UnparsedAddress));
 export function featuredQuery(targets=TARGETS){
