@@ -35,9 +35,9 @@ export function queryFor(p,{allTypes=false}={}){
  if(sort.startsWith('price-')){filters.push('ListPrice ne null');order='ListPrice '+(sort==='price-asc'?'asc':'desc')+',ListingKey desc';}
  return new URLSearchParams({'$filter':filters.map(s=>'('+s+')').join(' and '),'$top':'20','$skip':String((page-1)*20),'$select':'ListingKey,UnparsedAddress,City,CityRegion,TransactionType,BuildingAreaTotal,BuildingAreaUnits,LotSizeArea,LotSizeAreaUnits,ListPrice,ListPriceUnit,ListOfficeName,ModificationTimestamp,InternetAddressDisplayYN,InternetEntireListingDisplayYN,StandardStatus,PropertySubType,PropertyType,PublicRemarks,ClearHeightFeet,ClearHeightInches,TruckLevelShippingDoors,DriveInLevelShippingDoors,FreestandingYN,Latitude,Longitude','$orderby':order});
 }
-export function normalize(x){
+export function normalize(x,opts){const anyCity=opts&&opts.anyCity===true;
  if(x.StandardStatus!=='Active'||!(['Industrial','Land'].includes(x.PropertySubType)||isInvestment(x))||x.InternetEntireListingDisplayYN!==true||!TRANSACTIONS.includes(x.TransactionType)||!x.ListOfficeName)return null;
- const city=x.City||'';if(!CITIES.includes(city)&&!city.startsWith('Toronto '))return null;
+ const city=x.City||'';if(!anyCity&&!CITIES.includes(city)&&!city.startsWith('Toronto '))return null;
  const photo=(Array.isArray(x.Media)?x.Media:[]).find(m=>m.MediaType==='image/jpeg'&&typeof m.MediaURL==='string'&&m.MediaURL.startsWith('https://'));
  const text=v=>typeof v==='string'?v.slice(0,500):'';
  // Map pins only for listings whose address may be displayed, and only for plausible Ontario coordinates.
