@@ -4,13 +4,19 @@ import {loadCoverPhotos} from './idx-media.mjs';
 // Brokerage: RE/MAX Realty Enterprises Inc., Brokerage (since Dec 2026).
 // IDX omits agent identity fields; never substitute all brokerage listings.
 // Add Rob's listings here as {address:'123 Example',match:/\b123\s+example\b/i}.
+// A listing with no public street address can be curated as {city:'Town',subtype:'Land'}; it shows only while it is the ONLY
+// active listing of that type in that town from Rob's office, so a colleague's listing can never appear by mistake.
 export const OFFICE='Realty Enterprises';
-export const TARGETS=[{address:'18 Hedgedale',match:/\b18\s+hedgedale\b/i}];
+export const TARGETS=[{address:'18 Hedgedale',match:/\b18\s+hedgedale\b/i},{city:'Amaranth',subtype:'Land'}];
 const officeMatch=new RegExp('\\b'+OFFICE.replace(/\s+/g,'\\s+')+'\\b','i');
-export const isFeatured=(x,targets=TARGETS)=>typeof x.UnparsedAddress==='string'&&typeof x.ListOfficeName==='string'&&officeMatch.test(x.ListOfficeName)&&targets.some(t=>t.match.test(x.UnparsedAddress));
+const inTown=(x,t)=>x.City===t.city||typeof x.UnparsedAddress==='string'&&x.UnparsedAddress.toLowerCase().includes(t.city.toLowerCase());
+const hits=(x,t)=>t.match?typeof x.UnparsedAddress==='string'&&t.match.test(x.UnparsedAddress):x.PropertySubType===t.subtype&&inTown(x,t);
+export const isFeatured=(x,targets=TARGETS)=>typeof x.ListOfficeName==='string'&&officeMatch.test(x.ListOfficeName)&&targets.some(t=>hits(x,t));
+// Town targets are kept only when exactly one record matches them.
+export const curate=(rows,targets=TARGETS)=>rows.filter(x=>isFeatured(x,targets)&&targets.some(t=>hits(x,t)&&(t.match||rows.filter(y=>isFeatured(y,targets)&&hits(y,t)).length===1)));
 export function featuredQuery(targets=TARGETS){
  const q=queryFor(new URLSearchParams(),{allTypes:true});
- q.set('$filter',"StandardStatus eq 'Active' and InternetEntireListingDisplayYN eq true and contains(ListOfficeName,'"+OFFICE+"') and ("+targets.map(t=>"contains(UnparsedAddress,'"+t.address+"')").join(' or ')+')');
+ q.set('$filter',"StandardStatus eq 'Active' and InternetEntireListingDisplayYN eq true and contains(ListOfficeName,'"+OFFICE+"') and ("+targets.map(t=>t.match?"contains(UnparsedAddress,'"+t.address+"')":"(PropertySubType eq '"+t.subtype+"' and (City eq '"+t.city+"' or contains(UnparsedAddress,'"+t.city+"')))").join(' or ')+')');
  return q;
 }
 export async function handle(request,env=process.env,fetcher=fetch,targets=TARGETS){
@@ -25,8 +31,8 @@ export async function handle(request,env=process.env,fetcher=fetch,targets=TARGE
   const r=await fetcher('https://query.ampre.ca/odata/Property?'+featuredQuery(targets).toString().replaceAll('+','%20'),{headers:{Authorization:'Bearer '+env.PROPTX_TOKEN,Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(30000)});
   if(!r.ok)return json({error:'Featured listings are temporarily unavailable.',...(params.has('check')?{upstreamStatus:r.status}: {})},502);
   const data=await r.json();if(!Array.isArray(data.value))throw Error();
-  const rows=data.value.slice(0,20),listings=rows.filter(x=>isFeatured(x,targets)).map(normalize).filter(Boolean);
-  if(params.has('check'))return json({status:'connected',returned:rows.length,displayable:listings.length,allCurated:rows.every(x=>isFeatured(x,targets)),allActive:rows.every(x=>x.StandardStatus==='Active'),allPublic:rows.every(x=>x.InternetEntireListingDisplayYN===true)});
+  const rows=data.value.slice(0,20),listings=curate(rows,targets).map(normalize).filter(Boolean);
+  if(params.has('check'))return json({status:'connected',returned:rows.length,displayable:listings.length,curated:curate(rows,targets).length,allCurated:rows.every(x=>isFeatured(x,targets)),allActive:rows.every(x=>x.StandardStatus==='Active'),allPublic:rows.every(x=>x.InternetEntireListingDisplayYN===true)});
   try{const covers=await loadCoverPhotos(listings.filter(x=>x.address).map(x=>x.key),env,fetcher);for(const x of listings)if(x.address)x.image=covers.get(x.key)||null;}catch{console.info('featured_cover_photos_unavailable');}
   return json({status:'connected',listings,hasMore:rows.length===20,checkedAt:new Date().toISOString()});
  }catch{return json({error:'Featured listings are temporarily unavailable.'},502);}
