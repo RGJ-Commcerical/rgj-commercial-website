@@ -17,17 +17,32 @@
     article.addEventListener('click',e=>{if(!e.target.closest('a')&&!window.getSelection()?.toString())link.click();});return article;
   }
 
+ // Rob's own listings that are not (yet) in the IDX feed, built only from his own brochure. Hidden automatically
+ // once the same address arrives from MLS, so it never shows twice.
+ const MANUAL=[{match:/\b18\s+hedgedale\b/i,address:'18 Hedgedale Road',city:'Brampton',label:'INDUSTRIAL · FOR SUBLEASE',image:'18-hedgedale-cover.webp',size:'18,824 SF',price:'Contact for tenant incentives',specs:"Freestanding · 18' clear · 2 truck-level + 1 drive-in door · 600V / 400A",brochure:'18-hedgedale-road-brochure.pdf'}];
+ function manualCard(m){
+  const article=el('article',undefined,'listing-card featured-listing-card'),copy=el('div',undefined,'property-copy');
+  const image=el('img');image.src=m.image;image.alt='18 Hedgedale Road, Brampton – freestanding industrial building';image.loading='lazy';image.className='listing-photo';article.append(image);
+  copy.append(el('div',m.label,'demo-label'),el('h3',m.address),el('p',m.city),el('p',m.specs));
+  const meta=el('div',undefined,'property-meta');meta.append(el('span',m.size),el('span',m.price));copy.append(meta);
+  copy.append(el('p','Listed by: RE/MAX Realty Enterprises Inc., Brokerage','listing-brokerage'));
+  const link=el('a','View brochure (PDF) →','listing-inquiry');link.href=m.brochure;link.target='_blank';link.rel='noopener';
+  const ask=el('a','Ask about this property →','listing-inquiry');ask.href='contact.html?'+new URLSearchParams({deal:'Lease',address:m.address+', '+m.city});ask.style.display='block';ask.style.marginTop='8px';
+  copy.append(link,ask);article.append(copy);return article;
+ }
+ const withManual=listings=>[...MANUAL.filter(m=>!listings.some(x=>m.match.test(x.address||''))).map(manualCard),...listings.map(card)];
+
  let loading=false;
  async function refresh(){
   if(loading)return;loading=true;grid.setAttribute('aria-busy','true');
   try{
    const r=await fetch('/api/featured',{cache:'no-store'}),data=await r.json();
    if(!r.ok||data.status!=='connected'||!Array.isArray(data.listings))throw Error();
-   grid.replaceChildren(...data.listings.map(card));
-   status.textContent=data.listings.length?(data.hasMore?'Showing the latest 20 featured listings. Contact us for the full list.':data.listings.length+' current '+(data.listings.length===1?'listing':'listings')):'No featured listings are currently available in the active public feed. Contact us for current or off-market opportunities.';
+   const cards=withManual(data.listings);grid.replaceChildren(...cards);
+   status.textContent=cards.length?(data.hasMore?'Showing the latest 20 featured listings. Contact us for the full list.':cards.length+' current '+(cards.length===1?'listing':'listings')):'No featured listings are currently available in the active public feed. Contact us for current or off-market opportunities.';
    document.getElementById('featured-checked').textContent='Last checked: '+new Date(data.checkedAt).toLocaleString('en-CA',{timeZone:'America/Toronto'})+' ET';
   }catch{
-   grid.replaceChildren();status.textContent='Featured listings are temporarily unavailable. Please contact RGJ Commercial for current opportunities.';
+   grid.replaceChildren(...withManual([]));status.textContent='Some featured listings are temporarily unavailable. Please contact RGJ Commercial for current opportunities.';
    document.getElementById('featured-checked').textContent='';
   }finally{loading=false;grid.setAttribute('aria-busy','false');}
  }
