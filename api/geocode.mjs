@@ -1,9 +1,22 @@
 // Server-side address lookup for the Search Properties map. Browsers call /api/geocode?q=<address, city>;
 // the answer is cached at Vercel's edge for 30 days, so each address is looked up once for all visitors.
-// Tries Photon first, then Nominatim (both OpenStreetMap data). Only Ontario results are returned.
+// Tries Natural Resources Canada's geolocation service first, then Photon and Nominatim (OpenStreetMap data).
+// Only Ontario results are returned.
 const UA = 'rgjcommercial.com map (rob@rgjcommercial.com)';
 const inOntario = (lat, lng) => lat > 41.5 && lat < 57 && lng > -95.5 && lng < -74;
 
+async function nrcan(q, fetcher) {
+  const url = 'https://geogratis.gc.ca/services/geolocation/en/locate?' + new URLSearchParams({ q });
+  const r = await fetcher(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(6000) });
+  if (!r.ok) throw Error('nrcan ' + r.status);
+  const list = await r.json();
+  if (!Array.isArray(list)) throw Error('nrcan format');
+  const num = (q.match(/^\s*(\d+)/) || [])[1];
+  // Street-level matches only, and the street number must match when the query has one.
+  const f = list.find(x => /Street$/.test(x?.type || '') && /Ontario/.test(x?.title || '') && (!num || new RegExp('^' + num + '\\b').test(x.title)));
+  const [lng, lat] = f?.geometry?.coordinates || [];
+  return Number.isFinite(lat) && Number.isFinite(lng) && inOntario(lat, lng) ? { lat, lng } : null;
+}
 async function photon(q, fetcher) {
   const url = 'https://photon.komoot.io/api/?' + new URLSearchParams({ q, limit: '1', lat: '43.65', lon: '-79.6' });
   const r = await fetcher(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(6000) });
@@ -27,7 +40,7 @@ export async function handle(request, fetcher = fetch) {
   const params = new URL(request.url).searchParams, q = (params.get('q') || '').trim();
   if ([...params.keys()].some(k => k !== 'q') || q.length < 5 || q.length > 200 || !/,\s*Ontario$/i.test(q)) return json({ error: 'Invalid request' }, 400, 'no-store');
   let answered = false;
-  for (const source of [photon, nominatim]) {
+  for (const source of [nrcan, photon, nominatim]) {
     try {
       const p = await source(q, fetcher);
       answered = true;
