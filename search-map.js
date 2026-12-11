@@ -16,27 +16,50 @@
     document.head.append(js);
   });
 
+  // Remembered lookups (per browser, 30 days) so repeat visits place pins instantly.
+  const CACHE_KEY = 'rgj-geo-v1', DAY = 864e5;
+  let store = {};
+  try { store = JSON.parse(localStorage.getItem(CACHE_KEY) || '{}'); } catch {}
+  const save = () => { try { const now = Date.now(); for (const k in store) if (now - store[k].t > 30 * DAY) delete store[k]; localStorage.setItem(CACHE_KEY, JSON.stringify(store)); } catch {} };
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
   async function lookup(x) {
     const key = x.address + '|' + x.city;
     if (geocoded.has(key)) return geocoded.get(key);
+    if (store[key]) { const p = store[key].p; geocoded.set(key, p); return p; }
     const url = new URL('https://photon.komoot.io/api/');
     url.search = new URLSearchParams({ q: x.address + ', ' + x.city.replace(/^Toronto [A-Z]\d+$/, 'Toronto') + ', Ontario', limit: '1', lat: '43.65', lon: '-79.6' });
-    let point = null;
-    try {
-      const r = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
-      const f = r.ok ? (await r.json()).features?.[0] : null;
-      const [lng, lat] = f?.geometry?.coordinates || [];
-      if (f?.properties?.state === 'Ontario' && Number.isFinite(lat) && Number.isFinite(lng)) point = { lat, lng, approx: true };
-    } catch {}
+    let point = null, answered = false;
+    for (let attempt = 0; attempt < 3 && !answered; attempt++) {
+      if (attempt) await sleep(1200 * attempt);
+      try {
+        const r = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(7000) });
+        if (!r.ok) continue;
+        answered = true;
+        const f = (await r.json()).features?.[0];
+        const [lng, lat] = f?.geometry?.coordinates || [];
+        if (f?.properties?.state === 'Ontario' && Number.isFinite(lat) && Number.isFinite(lng)) point = { lat, lng, approx: true };
+      } catch {}
+    }
     geocoded.set(key, point);
+    if (answered) { store[key] = { p: point, t: Date.now() }; save(); }
     return point;
   }
-  // A few lookups at a time, to stay polite to the free geocoding service.
-  async function locateAll(list) {
-    const out = new Array(list.length); let next = 0;
-    const worker = async () => { while (next < list.length) { const i = next++, x = list[i]; out[i] = Number.isFinite(x.lat) && Number.isFinite(x.lng) ? { lat: x.lat, lng: x.lng } : x.address ? await lookup(x) : null; } };
-    await Promise.all([worker(), worker(), worker(), worker()]);
-    return out;
+  // Two lookups at a time, spaced out, to stay polite to the free geocoding service. Each result is
+  // handed to onPoint as soon as it is known, so pins appear progressively instead of all at the end.
+  async function locateAll(list, onPoint, token) {
+    let next = 0;
+    const worker = async () => {
+      while (next < list.length && token === drawToken) {
+        const i = next++, x = list[i];
+        const cached = x.address && (geocoded.has(x.address + '|' + x.city) || store[x.address + '|' + x.city]);
+        const p = Number.isFinite(x.lat) && Number.isFinite(x.lng) ? { lat: x.lat, lng: x.lng } : x.address ? await lookup(x) : null;
+        if (token !== drawToken) return;
+        onPoint(i, p);
+        if (x.address && !cached) await sleep(250);
+      }
+    };
+    await Promise.all([worker(), worker()]);
   }
 
   const money = x => x.price === null ? 'Contact for price' : new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD', maximumFractionDigits: 2 }).format(x.price) + (x.priceUnit ? ' ' + x.priceUnit : '');
@@ -64,24 +87,31 @@
     layer.clearLayers(); markers.clear();
     if (!listings.length) { note.textContent = ''; return; }
     note.textContent = 'Placing listings on the map…';
-    const points = await locateAll(listings);
-    if (token !== drawToken) return;
     const placed = [], seen = new Map();
-    listings.forEach((x, i) => {
-      let p = points[i]; if (!p) return;
-      // Several units in one building share coordinates: fan them out slightly so every pin can be selected.
-      const spot = p.lat.toFixed(4) + ',' + p.lng.toFixed(4), n = seen.get(spot) || 0; seen.set(spot, n + 1);
-      if (n) { const a = n * 2.4, r = 0.00035 * Math.sqrt(n); p = { ...p, lat: p.lat + r * Math.sin(a), lng: p.lng + r * 1.4 * Math.cos(a) }; }
-      placed.push(p);
-      const icon = L.divIcon({ className: 'map-pin', html: '<span>' + (i + 1) + '</span>', iconSize: [30, 30], iconAnchor: [15, 15] });
-      const m = L.marker([p.lat, p.lng], { icon, title: (i + 1) + '. ' + x.address, keyboard: true, riseOnHover: true })
-        .bindPopup(() => card(x, i + 1), { maxWidth: 260, minWidth: 220, offset: [0, -10], autoPanPadding: [20, 20] })
-        .addTo(layer);
-      m.off('click', m._openPopup);
-      m.on('click', () => { if (m.isPopupOpen()) location.href = detailsUrl(x); else m.openPopup(); });
-      markers.set(x.key, m);
-    });
-    if (placed.length) map.fitBounds(L.latLngBounds(placed.map(p => [p.lat, p.lng])).pad(0.1), { maxZoom: 14 });
+    let done = 0, fitted = 0;
+    const fit = () => { if (placed.length && placed.length !== fitted) { fitted = placed.length; map.fitBounds(L.latLngBounds(placed.map(p => [p.lat, p.lng])).pad(0.1), { maxZoom: 14 }); } };
+    const place = (i, p) => {
+      done++;
+      const x = listings[i];
+      if (p) {
+        // Several units in one building share coordinates: fan them out slightly so every pin can be selected.
+        const spot = p.lat.toFixed(4) + ',' + p.lng.toFixed(4), n = seen.get(spot) || 0; seen.set(spot, n + 1);
+        if (n) { const a = n * 2.4, r = 0.00035 * Math.sqrt(n); p = { ...p, lat: p.lat + r * Math.sin(a), lng: p.lng + r * 1.4 * Math.cos(a) }; }
+        placed.push(p);
+        const icon = L.divIcon({ className: 'map-pin', html: '<span>' + (i + 1) + '</span>', iconSize: [30, 30], iconAnchor: [15, 15] });
+        const m = L.marker([p.lat, p.lng], { icon, title: (i + 1) + '. ' + x.address, keyboard: true, riseOnHover: true })
+          .bindPopup(() => card(x, i + 1), { maxWidth: 260, minWidth: 220, offset: [0, -10], autoPanPadding: [20, 20] })
+          .addTo(layer);
+        m.off('click', m._openPopup);
+        m.on('click', () => { if (m.isPopupOpen()) location.href = detailsUrl(x); else m.openPopup(); });
+        markers.set(x.key, m);
+        if (placed.length === 1 || placed.length % 5 === 0) fit();
+      }
+      if (done < listings.length) note.textContent = `Placing listings on the map… ${placed.length} of ${listings.length}`;
+    };
+    await locateAll(listings, place, token);
+    if (token !== drawToken) return;
+    fit();
     const missing = listings.length - placed.length;
     note.textContent = (missing ? `${placed.length} of ${listings.length} listings are on the map; ${missing} without a mappable address appear in the list only.` : '') + (placed.some(p => p.approx) ? (missing ? ' ' : '') + 'Some pin locations are approximate.' : '');
   }
