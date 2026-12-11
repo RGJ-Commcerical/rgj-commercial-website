@@ -1,4 +1,5 @@
 import {normalize} from './proptx.mjs';
+import {isFeatured} from './featured.mjs';
 import {loadPhotos} from './idx-media.mjs';
 // Explicit public field allowlist: never pass raw MLS records or private remarks to the browser.
 const GROUPS={
@@ -7,7 +8,8 @@ const GROUPS={
  'Costs & terms':[['ListPrice','Asking price / rate','ListPriceUnit','money'],['LeaseAmount','Lease amount',null,'money'],['LeaseAmountFrequency','Lease amount frequency'],['LeaseType','Lease type'],['LeaseTerm','Lease term'],['TaxAnnualAmount','Annual property taxes',null,'money'],['TaxYear','Tax year'],['TaxType','Tax basis'],['Taxes','Taxes (as supplied)',null,'money'],['TaxLegalDescription','Tax description'],['AdditionalRent','Additional rent (as supplied)',null,'money'],['TMI','TMI (as supplied)',null,'money'],['CommercialCondoFee','Commercial condo fee (as supplied)',null,'money'],['AssociationFee','Association fee',null,'money'],['AssociationFeeFrequency','Association fee frequency'],['AssociationFeeIncludes','Association fee includes'],['HSTApplicableYN','HST applicable'],['CommercialCondoFeeFrequency','Condo fee frequency'],['MinimumRentalTerm','Minimum rental term'],['MaximumRentalTerm','Maximum rental term'],['PossessionType','Possession'],['PossessionDate','Possession date'],['PossessionDetails','Possession details']]
 };
 export function detail(x){
- const base=normalize(x);if(!base)return null;
+ // Rob's own curated listings (api/featured.mjs) open from any town, e.g. the Amaranth land; others keep the city list.
+ const base=normalize(x,{anyCity:isFeatured(x)});if(!base)return null;
  const clean=v=>typeof v==='boolean'?(v?'Yes':'No'):typeof v==='number'&&Number.isFinite(v)?v:typeof v==='string'?v.slice(0,4000):Array.isArray(v)?v.filter(a=>typeof a==='string').join(', ').slice(0,4000):null;
  const sections=Object.entries(GROUPS).map(([title,fields])=>({title,rows:fields.flatMap(([field,label,unit,format])=>{if(x.InternetAddressDisplayYN!==true&&['CrossStreet','TaxLegalDescription','PossessionDetails'].includes(field))return [];const value=clean(x[field]);return value===null||value===''?[]:[{label,value,unit:unit?clean(x[unit])||'':'',format:format||''}];})}));
  // Public remarks may contain an address; honour the address-display flag conservatively.
