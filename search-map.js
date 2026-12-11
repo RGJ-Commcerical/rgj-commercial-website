@@ -1,7 +1,7 @@
 // Map above the results list on the Search Properties page. Leaflet (BSD-2, self-hosted as leaflet-1.9.4.*)
 // with OpenStreetMap tiles. Pins are numbered to match the list; the first click on a pin shows a photo and address, the second opens the property.
-// Pins use feed coordinates when supplied; otherwise the public address is looked up with Photon
-// (OpenStreetMap). Listings whose address may not be displayed are never placed on the map.
+// Pins use feed coordinates when supplied; otherwise the public address is looked up through /api/geocode
+// (OpenStreetMap data, cached on the server). Listings whose address may not be displayed are never placed on the map.
 (() => {
   const mapBox = document.getElementById('live-map'), note = document.getElementById('map-note');
   if (!mapBox) return;
@@ -17,7 +17,7 @@
   });
 
   // Remembered lookups (per browser, 30 days) so repeat visits place pins instantly.
-  const CACHE_KEY = 'rgj-geo-v1', DAY = 864e5;
+  const CACHE_KEY = 'rgj-geo-v2', DAY = 864e5;
   let store = {};
   try { store = JSON.parse(localStorage.getItem(CACHE_KEY) || '{}'); } catch {}
   const save = () => { try { const now = Date.now(); for (const k in store) if (now - store[k].t > 30 * DAY) delete store[k]; localStorage.setItem(CACHE_KEY, JSON.stringify(store)); } catch {} };
@@ -27,25 +27,23 @@
     const key = x.address + '|' + x.city;
     if (geocoded.has(key)) return geocoded.get(key);
     if (store[key]) { const p = store[key].p; geocoded.set(key, p); return p; }
-    const url = new URL('https://photon.komoot.io/api/');
-    url.search = new URLSearchParams({ q: x.address + ', ' + x.city.replace(/^Toronto [A-Z]\d+$/, 'Toronto') + ', Ontario', limit: '1', lat: '43.65', lon: '-79.6' });
+    const url = '/api/geocode?' + new URLSearchParams({ q: x.address + ', ' + x.city.replace(/^Toronto [A-Z]\d+$/, 'Toronto') + ', Ontario' });
     let point = null, answered = false;
     for (let attempt = 0; attempt < 3 && !answered; attempt++) {
-      if (attempt) await sleep(1200 * attempt);
+      if (attempt) await sleep(1500 * attempt);
       try {
-        const r = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(7000) });
+        const r = await fetch(url, { signal: AbortSignal.timeout(15000) });
         if (!r.ok) continue;
         answered = true;
-        const f = (await r.json()).features?.[0];
-        const [lng, lat] = f?.geometry?.coordinates || [];
-        if (f?.properties?.state === 'Ontario' && Number.isFinite(lat) && Number.isFinite(lng)) point = { lat, lng, approx: true };
+        const d = await r.json();
+        if (Number.isFinite(d.lat) && Number.isFinite(d.lng)) point = { lat: d.lat, lng: d.lng, approx: true };
       } catch {}
     }
     geocoded.set(key, point);
     if (answered) { store[key] = { p: point, t: Date.now() }; save(); }
     return point;
   }
-  // Two lookups at a time, spaced out, to stay polite to the free geocoding service. Each result is
+  // Three lookups at a time, lightly spaced. Each result is
   // handed to onPoint as soon as it is known, so pins appear progressively instead of all at the end.
   async function locateAll(list, onPoint, token) {
     let next = 0;
@@ -56,10 +54,10 @@
         const p = Number.isFinite(x.lat) && Number.isFinite(x.lng) ? { lat: x.lat, lng: x.lng } : x.address ? await lookup(x) : null;
         if (token !== drawToken) return;
         onPoint(i, p);
-        if (x.address && !cached) await sleep(250);
+        if (x.address && !cached) await sleep(100);
       }
     };
-    await Promise.all([worker(), worker()]);
+    await Promise.all([worker(), worker(), worker()]);
   }
 
   const money = x => x.price === null ? 'Contact for price' : new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD', maximumFractionDigits: 2 }).format(x.price) + (x.priceUnit ? ' ' + x.priceUnit : '');
