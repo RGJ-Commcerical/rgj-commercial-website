@@ -13,7 +13,7 @@
     copy.append(el('p','Listed by: '+x.brokerage,'listing-brokerage'),el('p','MLS® '+x.key));
     const link=el('a','View property details →','listing-inquiry');
     link.href='property.html?'+new URLSearchParams({listing:x.key,back:location.search.slice(1)});
-    copy.append(link);if(own){const b=brochureLink(own);b.style.display='block';b.style.marginTop='8px';copy.append(b);}
+    copy.append(link);if(own){const b=brochureLink(own);b.style.display='block';b.style.marginTop='8px';copy.append(b,contactLink(own));}
     article.append(copy);article.classList.add('clickable-listing');
     article.addEventListener('click',e=>{if(!e.target.closest('a')&&!window.getSelection()?.toString())link.click();});return article;
   }
@@ -23,6 +23,8 @@
  const MANUAL=window.RGJOwnListings||[];
  const matches=(m,x)=>m.match(x);
  const brochureLink=m=>{const link=el('a','View brochure (PDF) →','listing-inquiry');link.href=m.brochure;link.target='_blank';link.rel='noopener';return link;};
+ // "Contact" opens an email to Rob with the property named in the subject.
+ const contactLink=m=>{const link=el('a','Contact →','listing-inquiry'),place=m.address+', '+m.city;link.href='mailto:rob@rgjcommercial.com?subject='+encodeURIComponent('Property inquiry — '+place)+'&body='+encodeURIComponent('Hi Rob,\n\nI would like more information about '+place+'.\n\n');link.style.display='block';link.style.marginTop='8px';return link;};
  function manualCard(m){
   const article=el('article',undefined,'listing-card featured-listing-card'),copy=el('div',undefined,'property-copy');
   const image=el('img');image.src=m.image;image.alt=m.alt;image.loading='lazy';image.className='listing-photo';article.append(image);
@@ -31,8 +33,7 @@
   copy.append(el('p','Listed by: RE/MAX Realty Enterprises Inc., Brokerage','listing-brokerage'));
   const details=el('a','View property details →','listing-inquiry');details.href='property.html?'+new URLSearchParams({own:m.id,back:location.search.slice(1)});
   const link=brochureLink(m);link.style.display='block';link.style.marginTop='8px';
-  const ask=el('a','Ask about this property →','listing-inquiry');ask.href='contact.html?'+new URLSearchParams({deal:m.deal,address:m.address+', '+m.city});ask.style.display='block';ask.style.marginTop='8px';
-  copy.append(details,link,ask);article.append(copy);article.classList.add('clickable-listing');
+  copy.append(details,link,contactLink(m));article.append(copy);article.classList.add('clickable-listing');
   article.addEventListener('click',e=>{if(!e.target.closest('a')&&!window.getSelection()?.toString())details.click();});return article;
  }
  const withManual=listings=>[...MANUAL.filter(m=>!listings.some(x=>matches(m,x))).map(manualCard),...listings.map(card)];
